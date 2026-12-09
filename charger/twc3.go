@@ -15,9 +15,10 @@ import (
 
 // Twc3 is an api.Vehicle implementation for Twc3 cars
 type Twc3 struct {
-	lp      loadpoint.API
-	vitalsG func() (Vitals, error)
-	enabled bool
+	lp        loadpoint.API
+	vitalsG   func() (Vitals, error)
+	vitalsNow func() (Vitals, error) // uncached immediate read, e.g. the phase-switch safety gate
+	enabled   bool
 }
 
 func init() {
@@ -72,11 +73,14 @@ func NewTwc3FromConfig(other map[string]any) (api.Charger, error) {
 	client := request.NewHelper(util.NewLogger("twc3"))
 	uri := fmt.Sprintf("%s/api/1/vitals", util.DefaultScheme(strings.TrimSuffix(cc.URI, "/"), "http"))
 
-	c.vitalsG = util.Cached(func() (Vitals, error) {
+	get := func() (Vitals, error) {
 		var res Vitals
 		err := client.GetJSON(uri, &res)
 		return res, err
-	}, cc.Cache)
+	}
+
+	c.vitalsG = util.Cached(get, cc.Cache)
+	c.vitalsNow = get
 
 	return c, nil
 }

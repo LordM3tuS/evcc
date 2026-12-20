@@ -4,6 +4,7 @@ products:
     description:
       generic: Wall Connector (Gen 3) mit 1p3p-Schaltung
 capabilities: ["meter", "dim", "1p3p"]
+protocols: [http]
 requirements:
   description:
     en: TWC3 with 1p3p phase switching via a Shelly controlling the L2/L3 contactor. L1 must be permanently connected. Control is via the vehicle, which must be selected at the TWC3 loadpoint.

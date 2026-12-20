@@ -3114,6 +3114,23 @@ NO_DIM:
 		err = lp.setLimit(targetCurrent)
 	}
 
+	// idle phase scale down: de-energize the phase contactor when the
+	// loadpoint sits idle - session finished (limits reached), disabled, or
+	// vehicle disconnected. A fixed phase configuration is enforced by
+	// scalePhasesRequired instead. Disabled means scalePhases switches
+	// without the 0A sequence; the charger driver re-verifies zero current
+	// itself and refuses while the vehicle is still ramping down.
+	if lp.hasPhaseSwitching() && lp.phasesConfigured == 0 &&
+		!lp.enabled && !lp.charging() &&
+		!lp.phaseSwitchPending() && lp.phaseSwitchCompleted() {
+		if target := lp.minActivePhases(); lp.GetPhases() > target {
+			lp.log.INFO.Printf("idle: scaling to %dp, de-energizing the phase contactor", target)
+			if err := lp.scalePhases(target); err != nil && !errors.Is(err, api.ErrNotAvailable) {
+				lp.log.ERROR.Printf("idle phase scale down: %v", err)
+			}
+		}
+	}
+
 	// Wake-up checks
 	if lp.enabled && lp.status == api.StatusB &&
 		// TODO take vehicle api limits into account

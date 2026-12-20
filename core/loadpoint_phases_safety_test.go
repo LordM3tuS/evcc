@@ -212,8 +212,9 @@ func TestPhaseSwitchAbortOnDisconnect(t *testing.T) {
 
 // TestPhaseSwitchAbortOnDisconnectViaUpdate verifies that the abort also
 // works through the real update dispatch: a vehicle that unplugs while the
-// 0A safety sequence is pending must keep 0A, cancel the pending switch and
-// never execute the physical phase change.
+// 0A safety sequence is pending must keep 0A and cancel the pending switch.
+// The aborted sequence must never execute; the only physical switch is the
+// idle scale down to 1p that de-energizes the contactor after the disconnect.
 func TestPhaseSwitchAbortOnDisconnectViaUpdate(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -228,8 +229,9 @@ func TestPhaseSwitchAbortOnDisconnectViaUpdate(t *testing.T) {
 	plainCharger.EXPECT().Enabled().Return(true, nil).AnyTimes()
 	plainCharger.EXPECT().Enable(gomock.Any()).Return(nil).AnyTimes()
 	plainCharger.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
-	// the physical switch must never happen
-	phaseCharger.EXPECT().Phases1p3p(gomock.Any()).Return(nil).Times(0)
+	// the aborted 0A sequence must never execute the switch itself; the only
+	// allowed physical switch is the idle scale down after the disconnect
+	phaseCharger.EXPECT().Phases1p3p(1).Return(nil).Times(1)
 
 	clock := clock.NewMock()
 
@@ -273,18 +275,19 @@ func TestPhaseSwitchAbortOnDisconnectViaUpdate(t *testing.T) {
 	require.False(t, lp.enabled)
 	require.Equal(t, 0.0, lp.offeredCurrent)
 
-	// vehicle unplugs: the dispatch cancels the pending switch and stays at 0A
+	// vehicle unplugs: the dispatch cancels the pending switch and stays at 0A;
+	// the idle rule then scales the contactor down to 1p (de-energize)
 	chargerStatus = api.StatusA
 	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
 	require.Equal(t, 0, lp.phaseSwitchTarget, "disconnect must cancel the pending switch")
-	require.Equal(t, 3, lp.GetPhases())
+	require.Equal(t, 1, lp.GetPhases(), "the idle rule must scale down after disconnect")
 	require.False(t, lp.phaseSwitchPending())
 	require.Equal(t, 0.0, lp.offeredCurrent)
 
-	// and no switch is ever executed, no matter how long the buffer would have taken
+	// and no further switch is executed, no matter how long the buffer would have taken
 	clock.Add(time.Minute)
 	lp.Update(0, 0, nil, nil, false, false, 0, nil, nil, nil)
-	require.Equal(t, 3, lp.GetPhases())
+	require.Equal(t, 1, lp.GetPhases())
 }
 
 // TestPhaseSwitchUserOverride verifies that an explicit "Schnell" (now mode)
